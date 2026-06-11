@@ -28,18 +28,52 @@ export default function Navbar() {
             >
               Inicio
             </Link>
-            <Link
-              href="#como-funciona"
-              className="text-workana-gray-600 hover:text-workana-green transition-colors font-medium"
-            >
-              Cómo Funciona
-            </Link>
-            <Link
-              href="#categorias"
-              className="text-workana-gray-600 hover:text-workana-green transition-colors font-medium"
-            >
-              Categorías
-            </Link>
+            {session ? (
+              <>
+                <Link
+                  href="/dashboard"
+                  className="text-workana-gray-600 hover:text-workana-green transition-colors font-medium"
+                >
+                  Dashboard
+                </Link>
+                {session.user?.role === "CLIENT" ? (
+                  <Link
+                    href="/projects/create"
+                    className="text-workana-gray-600 hover:text-workana-green transition-colors font-medium"
+                  >
+                    Publicar Proyecto
+                  </Link>
+                ) : (
+                  <Link
+                    href="/projects"
+                    className="text-workana-gray-600 hover:text-workana-green transition-colors font-medium"
+                  >
+                    Buscar Proyectos
+                  </Link>
+                )}
+                <Link
+                  href="/profile"
+                  className="text-workana-gray-600 hover:text-workana-green transition-colors font-medium"
+                >
+                  Mi Perfil
+                </Link>
+              </>
+            ) : (
+              <>
+                <Link
+                  href="#como-funciona"
+                  className="text-workana-gray-600 hover:text-workana-green transition-colors font-medium"
+                >
+                  Cómo Funciona
+                </Link>
+                <Link
+                  href="#categorias"
+                  className="text-workana-gray-600 hover:text-workana-green transition-colors font-medium"
+                >
+                  Categorías
+                </Link>
+              </>
+            )}
           </div>
 
           {/* Auth buttons */}
