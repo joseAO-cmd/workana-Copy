@@ -32,7 +32,7 @@ interface Project {
   description: string;
   budget: number;
   category: string;
-  status: "OPEN" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+  status: "OPEN" | "IN_PROGRESS" | "DELIVERED" | "COMPLETED" | "CANCELLED";
   clientId: string;
   client: {
     name: string;
@@ -193,6 +193,43 @@ export default function ProjectDetailsPage({ params }: { params: Promise<{ id: s
     }
   };
 
+  // Handler to update project status (Freelancer delivers, Client completes/cancels)
+  const handleUpdateStatus = async (newStatus: string) => {
+    let confirmMsg = "";
+    if (newStatus === "DELIVERED") {
+      confirmMsg = "¿Está seguro de que desea marcar el trabajo como entregado? Esto notificará al cliente.";
+    } else if (newStatus === "COMPLETED") {
+      confirmMsg = "¿Está seguro de que desea dar por finalizado este proyecto? El estado cambiará a Finalizado.";
+    } else if (newStatus === "CANCELLED") {
+      confirmMsg = "¿Está seguro de que desea cancelar este proyecto?";
+    }
+
+    if (confirmMsg && !confirm(confirmMsg)) {
+      return;
+    }
+
+    setHireError("");
+    setHireSuccess("");
+
+    try {
+      const res = await fetch(`/api/projects/${projectId}/status`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: newStatus }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Error al actualizar el estado");
+      }
+
+      setHireSuccess(data.message || "Proyecto actualizado exitosamente");
+      await loadData();
+    } catch (err) {
+      setHireError(err instanceof Error ? err.message : "Error al actualizar estado");
+    }
+  };
+
   if (status === "loading" || loading) {
     return (
       <main className="min-h-screen bg-workana-gray-100 flex items-center justify-center">
@@ -228,6 +265,28 @@ export default function ProjectDetailsPage({ params }: { params: Promise<{ id: s
     ? bids.find((b) => b.freelancerId === session?.user?.id)
     : null;
 
+  const getStatusLabel = (status: string) => {
+    switch (status) {
+      case "OPEN": return "Abierto";
+      case "IN_PROGRESS": return "Contratado";
+      case "DELIVERED": return "Entregado";
+      case "COMPLETED": return "Finalizado";
+      case "CANCELLED": return "Cancelado";
+      default: return status;
+    }
+  };
+
+  const getStatusBadgeClass = (status: string) => {
+    switch (status) {
+      case "OPEN": return "bg-green-50 text-green-700 border-green-200";
+      case "IN_PROGRESS": return "bg-blue-50 text-blue-700 border-blue-200";
+      case "DELIVERED": return "bg-amber-50 text-amber-700 border-amber-200";
+      case "COMPLETED": return "bg-purple-50 text-purple-700 border-purple-200";
+      case "CANCELLED": return "bg-red-50 text-red-700 border-red-200";
+      default: return "bg-gray-100 text-gray-700 border-gray-200";
+    }
+  };
+
   return (
     <main className="min-h-screen bg-workana-gray-100">
       <Navbar />
@@ -253,14 +312,8 @@ export default function ProjectDetailsPage({ params }: { params: Promise<{ id: s
                   </p>
                 </div>
                 <div className="text-right shrink-0">
-                  <span className={`inline-flex px-3 py-1 rounded-full text-xs font-bold capitalize mb-2 border ${
-                    project.status === "OPEN" 
-                      ? "bg-green-50 text-green-700 border-green-200" 
-                      : project.status === "IN_PROGRESS" 
-                      ? "bg-blue-50 text-blue-700 border-blue-200"
-                      : "bg-gray-100 text-gray-700 border-gray-200"
-                  }`}>
-                    {project.status === "OPEN" ? "Abierto" : project.status === "IN_PROGRESS" ? "Contratado" : project.status.toLowerCase()}
+                  <span className={`inline-flex px-3 py-1 rounded-full text-xs font-bold capitalize mb-2 border ${getStatusBadgeClass(project.status)}`}>
+                    {getStatusLabel(project.status)}
                   </span>
                   <div className="text-2xl font-black text-workana-green">${project.budget} USD</div>
                   <span className="text-[10px] text-workana-gray-500 font-semibold">Presupuesto del Cliente</span>
@@ -274,6 +327,65 @@ export default function ProjectDetailsPage({ params }: { params: Promise<{ id: s
                 </p>
               </div>
             </div>
+
+            {/* Global success / error notifications */}
+            {(hireSuccess || hireError) && (
+              <div className="bg-white rounded-3xl p-6 shadow-sm">
+                {hireError && (
+                  <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl text-sm">
+                    {hireError}
+                  </div>
+                )}
+                {hireSuccess && (
+                  <div className="bg-workana-green-light border border-workana-green/20 text-workana-green-dark px-4 py-3 rounded-xl text-sm font-semibold">
+                    {hireSuccess}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* STATUS TRANSITIONS ACTION WIDGETS */}
+            {/* Freelancer Delivery flow */}
+            {isFreelancer && project.status === "IN_PROGRESS" && project.freelancerId === session?.user?.id && (
+              <div className="bg-white rounded-3xl p-8 shadow-sm border border-amber-300 bg-amber-50/10 animate-fade-in">
+                <h3 className="text-lg font-bold text-workana-gray-900 mb-2">Entregar Trabajo 💼</h3>
+                <p className="text-sm text-workana-gray-600 mb-4">
+                  Has completado la entrega de los requerimientos pactados? Márcalo como entregado para que el cliente lo apruebe.
+                </p>
+                <button
+                  onClick={() => handleUpdateStatus("DELIVERED")}
+                  className="btn-workana"
+                >
+                  Marcar como Entregado
+                </button>
+              </div>
+            )}
+
+            {/* Client Completion / Approval flow */}
+            {isProjectOwner && (project.status === "IN_PROGRESS" || project.status === "DELIVERED") && (
+              <div className="bg-white rounded-3xl p-8 shadow-sm border border-workana-green/30 bg-workana-green-light/5 animate-fade-in">
+                <h3 className="text-lg font-bold text-workana-gray-900 mb-2">Finalizar Proyecto 🏆</h3>
+                <p className="text-sm text-workana-gray-600 mb-4">
+                  {project.status === "DELIVERED" 
+                    ? "¡El freelancer ha entregado el proyecto! Revisa su trabajo y presiona el botón para finalizar el contrato si todo es correcto."
+                    : "El proyecto está contratado y actualmente en progreso por el profesional."}
+                </p>
+                <div className="flex flex-wrap gap-3">
+                  <button
+                    onClick={() => handleUpdateStatus("COMPLETED")}
+                    className="btn-workana !py-2.5 !px-5 text-sm"
+                  >
+                    Aprobar y Finalizar Proyecto
+                  </button>
+                  <button
+                    onClick={() => handleUpdateStatus("CANCELLED")}
+                    className="btn-workana-outline !text-red-600 !border-red-600 hover:!bg-red-50 !py-2.5 !px-5 text-sm"
+                  >
+                    Cancelar Proyecto
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* FLOW FOR FREELANCER (Bidding Form or Active Bid) */}
             {isFreelancer && (
@@ -536,13 +648,17 @@ export default function ProjectDetailsPage({ params }: { params: Promise<{ id: s
                       ? "bg-green-500" 
                       : project.status === "IN_PROGRESS" 
                       ? "bg-blue-500" 
-                      : "bg-gray-500"
+                      : project.status === "DELIVERED"
+                      ? "bg-amber-500"
+                      : project.status === "COMPLETED"
+                      ? "bg-purple-600"
+                      : "bg-red-500"
                   }`}>
-                    {project.status === "OPEN" ? "Abierto" : project.status === "IN_PROGRESS" ? "Contratado" : project.status.toLowerCase()}
+                    {getStatusLabel(project.status)}
                   </span>
                 </li>
                 
-                {project.status === "IN_PROGRESS" && project.freelancer && (
+                {project.status !== "OPEN" && project.freelancer && (
                   <li className="border-t border-workana-gray-100 pt-3 text-xs text-workana-gray-600 space-y-1">
                     <span className="font-bold text-workana-gray-900 block mb-1">Freelancer Contratado:</span>
                     <div className="flex items-center gap-2">
